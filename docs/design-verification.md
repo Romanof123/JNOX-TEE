@@ -58,6 +58,16 @@ The ordinary native J-NOX image performs one cold-boot probe with zero retries (
 
 **V4 FP/SIMD oracle.** Seed caller Q0–Q31 with distinct 128-bit values and the writable FPCR/FPSR fields with legal non-default values. Compare snapshots immediately before the SMC instruction and on the first resumed instruction for all three return paths. All values must match. Review EL3 and S-EL1 disassembly for compiler-generated FP/SIMD use and the agreed isolation strategy (access trapping or explicit context switching). / 호출자 Q0–Q31에 서로 다른 128비트 표식을 놓고 FPCR/FPSR의 쓰기 가능한 필드에 유효한 비기본값을 설정합니다. 세 반환 경로 모두 SMC 직전과 복귀 첫 명령에서 모든 값이 같아야 합니다. EL3·S-EL1 역어셈블에서 컴파일러가 생성한 FP/SIMD 명령과 합의한 격리 방식(접근 트랩 또는 명시적 문맥 전환)을 검토합니다.
 
+## Driver faults when secure storage is introduced / 보안 저장 도입 시 드라이버 고장 대응
+
+**STO-R1 (planned).** The TEE client driver, RPMB transport and underlying eMMC driver share a safety requirement. A delayed, failed or missing completion must leave the control task able to meet its deadline or trigger the product's approved safe state within its fault-response budget. Before implementation, the safety team defines those bounds, the recovery owner and which previously validated data may still be used. If a secure call can hold the CPU, the design must identify an independent means of regaining control or reaching the safe state.
+
+**STO-R1 (후속 요구사항).** TEE 호출 드라이버, RPMB 요청 전달부, eMMC 드라이버 중 어느 하나가 지연·실패·무응답이어도 제어 태스크가 마감을 지키거나 제품별 고장 대응 기한 안에 승인된 안전 상태에 도달해야 합니다. 구현 전에 기능안전팀이 기한, 복구 책임자, 계속 사용할 수 있는 검증된 데이터의 범위를 정합니다. 보안 호출이 CPU를 점유할 수 있다면 독립적으로 제어권을 회수하거나 안전 상태로 전환할 수단을 지정합니다.
+
+**STO-V1 (pending).** Under the declared control workload, withhold a completion at each driver boundary and deliver a late completion after expiry. Record task release and completion times, fault detection, any safe output transition, and whether the late result changed active data. Interrupt an update during a write and try restoring an older committed object. After restart, accept only a complete, authenticated version allowed by the product's freshness policy. Record physical power interruption and RPMB behavior on the selected board separately from simulated faults.
+
+**STO-V1 (시험 전).** 지정한 제어 부하에서 드라이버 경계별로 응답을 누락시키고 기한 뒤에 응답을 전달합니다. 태스크 시작·완료, 고장 감지, 안전 출력 전환 시각과 늦은 응답이 사용 중인 값을 바꿨는지 기록합니다. 쓰기 도중 중단 및 과거 저장본 복원 후 재부팅하여, 완전하고 인증됐으며 제품의 최신성 조건을 만족하는 값만 채택하는지 확인합니다. 선정 보드의 실제 전원 차단과 RPMB 동작은 모의 고장 시험과 별도로 기록합니다.
+
 ## Decisions and release / 결정·변경·릴리스
 
 Track cross-project decisions and the three pinned revisions in the parent issue. / 저장소 간 합의와 세 저장소의 기준 리비전을 상위 이슈에 함께 기록합니다. [J-NOX integration issue #509](https://github.com/Romanof123/JNOX/issues/509)
