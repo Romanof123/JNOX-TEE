@@ -1,6 +1,6 @@
 # J-NOX TEE design and verification plan / 설계·검증 계획
 
-**Planning baseline 0.1.** Every requirement and case below is proposed. Implementation, test results and owner acceptance are pending. The register table and case IDs apply to both languages. / **계획 초안 0.1.** 아래는 제안한 요구사항과 시험입니다. 구현, 시험 결과, 소유자 승인은 아직 없습니다. 두 언어는 같은 레지스터 표와 시험 ID를 사용합니다.
+**Bench implementation 0.1.** The payload implements the register contract below. Its standalone ELF and host unit tests are recorded in the README. V1–V8 are joint acceptance criteria. The integration issue records the candidate revisions and verdicts. / **벤치 구현 0.1.** 페이로드는 아래 레지스터 규약을 구현했습니다. 단독 ELF와 호스트 시험 결과는 README에 있습니다. V1–V8은 공동 합격 기준이며 후보 리비전과 판정은 통합 이슈에서 기록합니다.
 
 ## Boundary / 실행 경계
 
@@ -16,7 +16,7 @@ At the first handoff to J-NOX, record the EL3 selection of AArch64 Non-secure EL
 
 ## First service / 첫 서비스
 
-`VERSION` is a synchronous J-NOX fast SMC64 request. Before implementation, the J-NOX, monitor and TEE maintainers must agree on one function ID, its owning entity, reserved-bit handling and collision review. The numeric ID is open. Tests for unknown IDs use a reserved fixture inside the agreed project namespace. Other owners' services remain under their respective dispatchers. / `VERSION`은 J-NOX 동기식 fast SMC64 호출입니다. 구현 전에 세 구성 요소 담당자가 함수 번호, 소유 엔터티, 예약 비트 처리, 충돌 검토 결과를 합의합니다. 미등록 번호 시험은 합의한 프로젝트 영역 안에서 수행합니다. [Arm SMC Calling Convention](https://developer.arm.com/documentation/den0028/latest/)
+`VERSION=0xc3004a00` is the bench-local synchronous fast SMC64 request in the OEM range. EL3 accepts the TEE's completion ID `0xc3004a01` on its secure return path. Unknown-ID tests use a fixture in the project namespace. / `VERSION=0xc3004a00`은 벤치 전용 OEM 영역 동기 fast SMC64 호출입니다. EL3는 보안 영역 복귀 경로에서 TEE 완료 번호 `0xc3004a01`을 받습니다. 미등록 번호 시험은 프로젝트 영역의 시험용 값을 사용합니다. [Arm SMC Calling Convention](https://developer.arm.com/documentation/den0028/latest/)
 
 | Input / 입력 | Decision / 처리 주체 | Return `(x0, x1, x2, x3)` / 반환 |
 | --- | --- | --- |
@@ -25,6 +25,16 @@ At the first handoff to J-NOX, record the EL3 selection of AArch64 Non-secure EL
 | `x0=VERSION`, any nonzero `x1…x7` / 예약 인자가 하나라도 0이 아님 | TEE rejects before service work / TEE가 인자 검사에서 거부 | `(-2, 0, 0, 0)` = INVALID_ARGUMENT |
 
 Interpret `x0` as signed 64-bit status and `x1…x3` as unsigned 64-bit values. The return path sets all four explicitly. Inputs are register values only. The service never interprets an argument as an address. No shared buffers, keys, dynamic allocation, storage, RPC, normal-world callbacks or TA loader enter this profile. / 상태는 부호 있는 64비트, 나머지 반환값은 부호 없는 64비트입니다. 반환 레지스터 네 개를 모두 설정합니다. 입력을 주소로 해석하지 않습니다. 공유 버퍼, 키, 동적 할당, 저장소, RPC, 비보안 영역 콜백, 신뢰 애플리케이션 로더는 이 단계에서 제외합니다.
+
+## Payload architecture boundary / 페이로드 아키텍처 경계
+
+| Site / 위치 | Contract / 규약 |
+| --- | --- |
+| `src/entry.S: tee_entry` | EL3 enters masked AArch64 S-EL1 at `0x20000` with x0…x7. Entry selects SP_EL1, installs stack top `0x0e020000` in secure RAM `[0x0e010000,0x0e020000)`, writes VBAR_EL1 then executes ISB. x9 is scratch. A mismatched full-width x0 signals a fatal fault. / EL3는 예외를 마스크한 S-EL1으로 x0…x7을 전달합니다. 진입 코드는 보안 스택과 벡터를 설치하고 x9를 임시로 사용합니다. x0 전체 값이 불일치하면 결함을 신호합니다. |
+| `tee_dispatch`, `tee_version`, `tee_complete_smc` | Safe Rust reads seven integer operands. The assembly stub places the completion ID in x0 and the four reply fields in x1…x4. `SMC #0` is at `0x20040` (`tee_return_smc`); the expected ELR_EL3 is `0x20044`. EL3 restores the original NS context. / 안전한 Rust가 정수 인자 일곱 개를 검사하고, 복귀 코드는 완료 번호와 응답 네 개를 레지스터에 배치합니다. EL3가 원래 비보안 문맥을 복구합니다. |
+| `tee_vectors`, `tee_exception_park`, `src/main.rs: panic`, `tee_panic_park` | All 16 vector slots at `0x20800` branch to the fault stub without using the stack. The Rust panic handler branches directly to its named park stub. Both routes mask exceptions, issue `SMC #1` for EL3 containment, and park on an unexpected resume. / 벡터 16개와 패닉 경로는 스택을 사용하지 않는 결함 처리기로 분기합니다. 처리기는 예외를 마스크하고 `SMC #1`로 EL3에 격리를 요청하며 비정상 복귀 시 대기합니다. |
+
+The linker enforces the entry, completion and vector addresses and rejects mutable image data. The handler has no heap, caller pointers, or FP/SIMD operations in its source. V4/V8 require the final linked instruction stream and runtime register observations for the candidate. / 링커는 고정 주소 세 곳을 검사하고 변경 가능한 이미지 데이터를 거부합니다. 처리기 소스는 힙, 호출자 포인터, FP/SIMD 연산을 사용하지 않습니다. V4/V8에서는 후보 바이너리의 실제 명령 및 실행 중 레지스터를 검증합니다.
 
 ## Risks, requirements and planned evidence / 위험·요구사항·검증 연결
 
