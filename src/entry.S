@@ -59,7 +59,7 @@ tee_storage_route:
 // Fixed single-core Secure RAM, cold-zeroed by QEMU before boot. The
 // monitor serializes non-nested calls. The secure stack descends from 0x0e020000.
 .global tee_storage_state
-.set tee_storage_state, 0x0e011000
+.set tee_storage_state, {storage_state_address}
 .endif
 
 .global tee_panic_park, tee_exception_park
