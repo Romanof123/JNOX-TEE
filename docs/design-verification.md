@@ -78,6 +78,12 @@ The ordinary native J-NOX image performs one cold-boot probe with zero retries (
 
 **STO-V1 (시험 전).** 지정한 제어 부하에서 드라이버 경계별로 응답을 누락시키고 기한 뒤에 응답을 전달합니다. 태스크 시작·완료, 고장 감지, 안전 출력 전환 시각과 늦은 응답이 사용 중인 값을 바꿨는지 기록합니다. 쓰기 도중 중단 및 과거 저장본 복원 후 재부팅하여, 완전하고 인증됐으며 제품의 최신성 조건을 만족하는 값만 채택하는지 확인합니다. 선정 보드의 실제 전원 차단과 RPMB 동작은 모의 고장 시험과 별도로 기록합니다.
 
+### Storage transport I/O failure / 저장 드라이버 I/O 실패
+
+Under the opt-in storage bench, the ordinary driver can terminate a pending read by calling `FAIL` (`0xc3004a13`) with its ticket in x1 and zeros in x2–x7. S-EL1 checks the ticket and the secure counter. A live matching failure returns `−5` immediately. At or after the deadline it returns `−110`. Both outcomes retire that ticket and preserve the last validated value. A stale ticket returns `−116` and leaves any other pending read live. A malformed call returns `−2` before changing state. The second return word and both reserved words are zero.
+
+드라이버가 읽기에 실패하면 기한을 기다리지 않고 해당 요청의 실패를 보고할 수 있다. 유효한 요청 번호의 실패만 현재 읽기를 종료한다. 마감 시각에서는 만료가 우선하고, 이전 요청 번호로 온 실패는 새 읽기에 영향을 주지 않는다. 모든 경우에 마지막으로 검증된 값이 유지된다. [Virtual storage integration / 가상 저장 통합](https://github.com/Romanof123/JNOX/issues/524)
+
 ## Decisions and release / 결정·변경·릴리스
 
 Track cross-project decisions and the three pinned revisions in the parent issue. / 저장소 간 합의와 세 저장소의 기준 리비전을 상위 이슈에 함께 기록합니다. [J-NOX integration issue #509](https://github.com/Romanof123/JNOX/issues/509)

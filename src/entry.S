@@ -50,7 +50,7 @@ tee_storage_route:
     // x9 still contains the full-width VERSION ID from tee_entry.
     add x9, x9, #0x10
     sub x10, x0, x9
-    cmp x10, #2
+    cmp x10, #3
     b.hi tee_exception_park
     bl tee_storage_call
     b tee_return_pair

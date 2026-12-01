@@ -4,6 +4,7 @@
 const BEGIN: u64 = 0xc3004a10;
 const COMPLETE: u64 = 0xc3004a11;
 const POLL: u64 = 0xc3004a12;
+const FAIL: u64 = 0xc3004a13;
 const TIMEOUT_TICKS: u64 = 1_250_000;
 const INITIAL: u64 = 0x43464731;
 const EXPECTED: u64 = 0x43464732;
@@ -27,7 +28,8 @@ impl State {
         match fid {
             BEGIN | POLL if x1 | x2 | reserved != 0 => return Reply(-2, 0),
             COMPLETE if reserved != 0 => return Reply(-2, 0),
-            BEGIN | COMPLETE | POLL => (),
+            FAIL if x2 | reserved != 0 => return Reply(-2, 0),
+            BEGIN | COMPLETE | POLL | FAIL => (),
             _ => return Reply(-1, 0),
         }
         if self.clock_failed != 0 || now < self.last_counter {
@@ -49,13 +51,16 @@ impl State {
                 self.deadline = deadline;
                 Reply(0, ticket)
             }
-            COMPLETE => {
+            COMPLETE | FAIL => {
                 if self.deadline == 0 || x1 != self.last_ticket {
                     return Reply(-116, 0);
                 }
                 self.deadline = 0;
                 if expired {
                     return Reply(-110, 0);
+                }
+                if fid == FAIL {
+                    return Reply(-5, 0);
                 }
                 if x2 != EXPECTED {
                     return Reply(-74, 0);
@@ -99,7 +104,7 @@ mod tests {
 
     #[test]
     fn each_operation_treats_exact_deadline_as_expired() {
-        for fid in [BEGIN, COMPLETE, POLL] {
+        for fid in [BEGIN, COMPLETE, POLL, FAIL] {
             let mut s = State::default();
             assert_eq!(s.request(BEGIN, 0, 0, 0, 0), Reply(0, 1));
             assert_eq!(s.request(POLL, 0, 0, 0, TIMEOUT_TICKS - 1), Reply(0, INITIAL));
@@ -108,6 +113,7 @@ mod tests {
             let (ticket, data, expected) = match fid {
                 BEGIN => (0, 0, Reply(0, 2)),
                 COMPLETE => (1, EXPECTED, Reply(-110, 0)),
+                FAIL => (1, 0, Reply(-110, 0)),
                 _ => (0, 0, Reply(-110, INITIAL)),
             };
             assert_eq!(s.request(fid, ticket, data, 0, TIMEOUT_TICKS), expected);
@@ -131,9 +137,30 @@ mod tests {
             }
             assert_eq!(s.request(COMPLETE, 1, EXPECTED, bit, u64::MAX), Reply(-2, 0));
             assert_eq!(s, original);
+            for (data, tail) in [(bit, 0), (0, bit)] {
+                assert_eq!(s.request(FAIL, 1, data, tail, u64::MAX), Reply(-2, 0));
+                assert_eq!(s, original);
+            }
         }
         assert_eq!(s.request(BEGIN | 1 << 32, 0, 0, 0, u64::MAX), Reply(-1, 0));
         assert_eq!(s, original);
+    }
+
+    #[test]
+    fn backend_failure_retires_only_its_own_read_and_preserves_the_committed_value() {
+        let mut s = State::default();
+        assert_eq!(s.request(BEGIN, 0, 0, 0, 1), Reply(0, 1));
+        assert_eq!(s.request(FAIL, 1, 0, 0, 2), Reply(-5, 0));
+        assert_eq!(s.request(FAIL, 1, 0, 0, 3), Reply(-116, 0));
+        assert_eq!(s.request(POLL, 0, 0, 0, 4), Reply(0, INITIAL));
+
+        assert_eq!(s.request(BEGIN, 0, 0, 0, 5), Reply(0, 2));
+        assert_eq!(s.request(FAIL, 1, 0, 0, 6), Reply(-116, 0));
+        assert_eq!(s.request(COMPLETE, 2, EXPECTED, 0, 7), Reply(0, 0));
+        assert_eq!(s.request(BEGIN, 0, 0, 0, 8), Reply(0, 3));
+        assert_eq!(s.request(FAIL, 3, 0, 0, 9), Reply(-5, 0));
+        assert_eq!(s.request(COMPLETE, 3, EXPECTED, 0, 10), Reply(-116, 0));
+        assert_eq!(s.request(POLL, 0, 0, 0, 11), Reply(0, EXPECTED));
     }
 
     #[test]
