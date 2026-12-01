@@ -1,5 +1,8 @@
 #![no_std]
 
+#[cfg(feature = "storage-bench")]
+pub mod storage;
+
 /// AAPCS64 returns this pair in x0 and x1. The return stub supplies the two reserved zeros.
 #[derive(Debug, PartialEq, Eq)]
 #[repr(C)]

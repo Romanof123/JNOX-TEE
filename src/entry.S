@@ -13,7 +13,11 @@ tee_entry:
     movz w9, #0x4a00
     movk w9, #0xc300, lsl #16
     cmp x0, x9
+.if {storage_bench}
+    b.ne tee_storage_route
+.else
     b.ne tee_exception_park
+.endif
     b tee_dispatch
 .size tee_entry, . - tee_entry
 
@@ -30,6 +34,7 @@ tee_complete_smc:
 .type tee_dispatch, %function
 tee_dispatch:
     bl tee_version
+tee_return_pair:
     mov x2, x1
     mov x1, x0
     mov x3, xzr
@@ -38,6 +43,24 @@ tee_dispatch:
     movk w0, #0xc300, lsl #16
     b tee_return_smc
 .size tee_dispatch, . - tee_dispatch
+
+.if {storage_bench}
+.type tee_storage_route, %function
+tee_storage_route:
+    // x9 still contains the full-width VERSION ID from tee_entry.
+    add x9, x9, #0x10
+    sub x10, x0, x9
+    cmp x10, #2
+    b.hi tee_exception_park
+    bl tee_storage_call
+    b tee_return_pair
+.size tee_storage_route, . - tee_storage_route
+
+// Fixed single-core Secure RAM, cold-zeroed by QEMU before boot. The
+// monitor serializes non-nested calls. The secure stack descends from 0x0e020000.
+.global tee_storage_state
+.set tee_storage_state, 0x0e011000
+.endif
 
 .global tee_panic_park, tee_exception_park
 .type tee_panic_park, %function

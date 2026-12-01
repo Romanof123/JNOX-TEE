@@ -1,5 +1,6 @@
 """Build the standalone secure payload and extract its flash image."""
 
+import argparse
 import hashlib
 import os
 from pathlib import Path
@@ -12,11 +13,19 @@ TARGET = "aarch64-unknown-none"
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--storage-bench", action="store_true", help="build the split-phase READ fixture")
+    args = parser.parse_args()
     os.chdir(ROOT)
-    out = ROOT / "target" / TARGET / "release"
+    target_dir = ROOT / "target"
+    features = []
+    if args.storage_bench:
+        target_dir = target_dir / "storage-bench"
+        features = ["--features", "storage-bench"]
+    out = target_dir / TARGET / "release"
     subprocess.run([
         "cargo", "rustc", "--locked", "--offline", "--release", "--target", TARGET,
-        "--target-dir", str(ROOT / "target"), "--bin", "jnox-tee", "--",
+        "--target-dir", str(target_dir), *features, "--bin", "jnox-tee", "--",
         "-C", f"link-arg=-Map={out / 'jnox-tee.map'}",
     ], check=True)
 

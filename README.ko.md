@@ -27,6 +27,10 @@ python3 tools/build.py
 
 먼저 버전을 명시한 J-NOX 전용 인터페이스를 정의합니다. 이후 GlobalPlatform Client API와 Internal Core API의 개별 기능, 또는 OP-TEE 연동 범위를 별도로 선정할 수 있습니다. 선정한 기능마다 규약과 시험이 필요합니다. 실물 보드 적격성 확인과 인증 평가는 제품 구성과 독립적인 증거를 확보한 뒤 다룹니다.
 
+## 가상 저장 읽기 진단
+
+`python3 tools/build.py --storage-bench`로 시험 펌웨어를 만든다. TEE는 요청 번호를 즉시 반환한다. 응답이 없거나 기한이 지났거나 기준값과 다르면 이전 값을 유지한다. POLL은 62.5 MHz에서 20 ms가 지난 뒤 처음 호출될 때 만료를 보고한다. 모의 전송과 검증된 값은 콜드 부팅 때 초기화된다. [통합 규약과 시험](https://github.com/Romanof123/JNOX/issues/524)
+
 ## 라이선스
 
 별도 조건이 명시된 파일을 제외하고, J-NOX TEE가 직접 작성한 코드·예제·문서는 [MIT 라이선스](LICENSE-MIT)와 [Apache 라이선스 2.0](LICENSE-APACHE) 중 하나를 선택해 사용할 수 있습니다(`MIT OR Apache-2.0`). 제3자 자료에는 원래 라이선스와 고지가 적용됩니다.
